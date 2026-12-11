@@ -210,10 +210,10 @@ public:
         std::vector<std::string> names;
         if(manage){ for(auto const& r:shares().asArray().unwrapOr(std::vector<matjson::Value>{})) names.push_back(r["name"].asString().unwrapOr("Unnamed")); }
         else { auto levels=LocalLevelManager::sharedState()->m_localLevels; if(levels) for(auto* level:CCArrayExt<GJGameLevel*>(levels)){p->m_levels.emplace_back(level);names.emplace_back(level->m_levelName);} }
-        auto scroll=ScrollLayer::create({320.f,200.f}); p->m_mainLayer->addChildAtPosition(scroll,Anchor::Center,{-160,-110});
+        auto scroll=ScrollLayer::create({320.f,200.f}); scroll->setAnchorPoint({0.f,0.f}); scroll->ignoreAnchorPointForPosition(false); scroll->setPosition({20.f,25.f}); p->m_mainLayer->addChild(scroll);
         float height=std::max(200.f,static_cast<float>(names.size())*38.f); scroll->m_contentLayer->setContentSize({320.f,height});
-        auto menu=CCMenu::create(); menu->setPosition({0,0}); scroll->m_contentLayer->addChild(menu);
-        for(size_t i=0;i<names.size();++i){auto name=names[i];if(name.size()>28)name=name.substr(0,25)+"...";auto sp=ButtonSprite::create(name.c_str());sp->setScale(.55f);auto b=CCMenuItemSpriteExtra::create(sp,p,menu_selector(LevelPicker::selectRow));b->setTag(static_cast<int>(i));b->setPosition({160.f,height-19.f-38.f*i});menu->addChild(b);}
+        auto menu=CCMenu::create(); menu->setContentSize({320.f,height}); menu->setAnchorPoint({0.f,0.f}); menu->ignoreAnchorPointForPosition(false); menu->setPosition({0,0}); scroll->m_contentLayer->addChild(menu);
+        for(size_t i=0;i<names.size();++i){auto name=names[i];if(name.size()>28)name=name.substr(0,25)+"...";auto sp=ButtonSprite::create(name.c_str());sp->setScale(std::min(.55f, 290.f / std::max(1.f, sp->getContentSize().width)));auto b=CCMenuItemSpriteExtra::create(sp,p,menu_selector(LevelPicker::selectRow));b->setTag(static_cast<int>(i));b->setPosition({160.f,height-19.f-38.f*i});menu->addChild(b);}
         if(names.empty()){auto label=CCLabelBMFont::create("No levels found","bigFont.fnt");label->setScale(.5f);label->setPosition({160,100});scroll->m_contentLayer->addChild(label);} scroll->scrollToTop();return p;
     }
 };
@@ -227,7 +227,7 @@ public:
     static Hub* create(GJGameLevel* level=nullptr) {
         auto p=new Hub(); if(!p->Popup::init(320.f,270.f)) { delete p; return nullptr; } p->autorelease(); p->m_level=level; p->setTitle("LevelShare");
         auto add=[&](char const* label,SEL_MenuHandler cb,float y){ auto sp=ButtonSprite::create(label); sp->setScale(.75f); auto b=CCMenuItemSpriteExtra::create(sp,p,cb); p->m_buttonMenu->addChildAtPosition(b,Anchor::Center,{0,y}); };
-        add("Share",menu_selector(Hub::upload),75); add("Download",menu_selector(Hub::download),25); add("My Shares",menu_selector(Hub::manage),-25); add("Server Status",menu_selector(Hub::status),-75); return p;
+        add("Share",menu_selector(Hub::upload),60); add("Download",menu_selector(Hub::download),0); add("My Shares",menu_selector(Hub::manage),-60); return p;
     }
 };
 class $modify(LSCreator, CreatorLayer) {

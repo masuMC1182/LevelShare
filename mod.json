@@ -8,7 +8,7 @@
   },
   "id": "masumc.levelshare",
   "name": "LevelShare",
-  "version": "v5.1.0",
+  "version": "v5.1.1",
   "developer": "masuMC",
   "description": "Private level sharing with ID, password and creator name."
 }
