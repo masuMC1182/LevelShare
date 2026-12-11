@@ -115,6 +115,7 @@ class SharePopup : public Popup {
                 auto error = data["error"].asString().unwrapOr("Server error");
                 if (m_manage && m_action == "delete" && error == "INVALID_CREDENTIALS") { manage("status"); return; }
                 if (error == "INVALID_CREDENTIALS") notify(m_manage ? "Share ownership could not be verified. Local record kept." : "Share not found or creator, ID or password incorrect.");
+                else if (error == "USER_BANNED") notify("Your LevelShare access is suspended. Contact the administrator.");
                 else notify(error);
                 m_autoSync = false; return;
             }
