@@ -28,6 +28,7 @@ class SharePopup : public Popup {
     async::TaskHolder<web::WebResponse> m_listener;
     bool m_busy = false;
     bool m_manage = false;
+    bool m_autoSync = false;
     size_t m_index = 0;
     std::string m_action;
     std::string m_pendingPassword;
@@ -36,7 +37,7 @@ class SharePopup : public Popup {
     matjson::Value m_current;
     void refresh() {
         auto a = shares().asArray().unwrapOr(std::vector<matjson::Value>{});
-        if (a.empty()) { m_info->setString("No shares on this device"); m_id->setString(""); m_creator->setString(""); m_password->setString(""); return; }
+        if (a.empty()) { m_current = matjson::Value(); m_info->setString("No shares on this device"); m_id->setString(""); m_creator->setString(""); m_password->setString(""); return; }
         m_index %= a.size(); m_current = a[m_index];
         m_info->setString((std::to_string(m_index+1)+" / "+std::to_string(a.size())+" - "+m_current["name"].asString().unwrapOr("")).c_str());
         m_id->setString(m_current["id"].asString().unwrapOr(""));
@@ -111,18 +112,25 @@ class SharePopup : public Popup {
             }
             auto data = parsed.unwrap();
             if (!data["success"].asBool().unwrapOr(false)) {
-                notify(data["error"].asString().unwrapOr("Server error")); return;
+                auto error = data["error"].asString().unwrapOr("Server error");
+                if (m_manage && m_action == "delete" && error == "INVALID_CREDENTIALS") { manage("status"); return; }
+                if (error == "INVALID_CREDENTIALS") notify(m_manage ? "Share ownership could not be verified. Local record kept." : "Share not found or creator, ID or password incorrect.");
+                else notify(error);
+                m_autoSync = false; return;
             }
             if (m_action == "serverStatus") { notify("Server: " + data["status"].asString().unwrapOr("unknown") + "\n" + data["message"].asString().unwrapOr("")); return; }
             if (m_manage) {
                 auto a = shares().asArray().unwrapOr(std::vector<matjson::Value>{});
                 if (m_index < a.size()) {
-                    if (m_action == "delete" || (m_action == "status" && !data["exists"].asBool().unwrapOr(true))) a.erase(a.begin()+m_index);
+                    bool missing = m_action == "status" && !data["exists"].asBool().unwrapOr(true);
+                    if (m_action == "delete" || missing) a.erase(a.begin()+m_index);
                     else if (m_action == "status") { a[m_index]["name"] = data["name"]; if (!data["passwordValid"].asBool().unwrapOr(false)) a[m_index]["password"] = ""; }
                     else a[m_index]["password"] = m_pendingPassword;
                     saveShares(matjson::Value(a)); refresh();
+                    if (missing) { m_autoSync = false; notify("Share no longer exists. Removed from My Shares."); return; }
                 }
-                notify("Updated successfully."); return;
+                if (!m_autoSync) notify("Updated successfully.");
+                m_autoSync = false; return;
             }
             if (m_level) {
                 auto a = shares().asArray().unwrapOr(std::vector<matjson::Value>{});
@@ -143,6 +151,7 @@ class SharePopup : public Popup {
             notify("Level imported. Open or reopen your Create list.");
     }
 public:
+    void autoSync() { m_autoSync = true; manage("status"); }
     void checkStatus() { m_action = "serverStatus"; transmit(matjson::makeObject({{"action","serverStatus"}})); }
     static SharePopup* management(size_t index = 0) {
         auto p = new SharePopup();
@@ -199,16 +208,22 @@ public:
 class LevelPicker : public Popup {
     bool m_shares = false;
     std::vector<Ref<GJGameLevel>> m_levels;
+    std::vector<std::string> m_shareIDs;
     void selectRow(CCObject* sender) {
         auto index = static_cast<size_t>(static_cast<CCNode*>(sender)->getTag());
-        if (m_shares) { if(auto p=SharePopup::management(index)) p->show(); }
+        if (m_shares) {
+            if (index >= m_shareIDs.size()) return;
+            auto a = shares().asArray().unwrapOr(std::vector<matjson::Value>{});
+            for (size_t i=0;i<a.size();++i) if (a[i]["id"].asString().unwrapOr("")==m_shareIDs[index]) { if(auto p=SharePopup::management(i)) { p->show(); p->autoSync(); } return; }
+            FLAlertLayer::create("LevelShare", "Share removed. Reopen My Shares to refresh.", "OK")->show();
+        }
         else if(index < m_levels.size()) { if(auto p=SharePopup::create(m_levels[index])) p->show(); }
     }
 public:
     static LevelPicker* create(bool manage) {
         auto p=new LevelPicker(); if(!p->Popup::init(360.f,270.f)){delete p;return nullptr;} p->autorelease(); p->m_shares=manage; p->setTitle(manage?"My Shares":"Choose a Level");
         std::vector<std::string> names;
-        if(manage){ for(auto const& r:shares().asArray().unwrapOr(std::vector<matjson::Value>{})) names.push_back(r["name"].asString().unwrapOr("Unnamed")); }
+        if(manage){ for(auto const& r:shares().asArray().unwrapOr(std::vector<matjson::Value>{})) { names.push_back(r["name"].asString().unwrapOr("Unnamed")); p->m_shareIDs.push_back(r["id"].asString().unwrapOr("")); } }
         else { auto levels=LocalLevelManager::sharedState()->m_localLevels; if(levels) for(auto* level:CCArrayExt<GJGameLevel*>(levels)){p->m_levels.emplace_back(level);names.emplace_back(level->m_levelName);} }
         auto scroll=ScrollLayer::create({320.f,200.f}); scroll->setAnchorPoint({0.f,0.f}); scroll->ignoreAnchorPointForPosition(false); scroll->setPosition({20.f,25.f}); p->m_mainLayer->addChild(scroll);
         float height=std::max(200.f,static_cast<float>(names.size())*38.f); scroll->m_contentLayer->setContentSize({320.f,height});
