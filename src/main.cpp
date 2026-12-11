@@ -1,3 +1,4 @@
+#include <Geode/binding/LocalLevelManager.hpp>
 #include <Geode/Geode.hpp>
 #include <Geode/modify/CreatorLayer.hpp>
 #include <Geode/modify/EditLevelLayer.hpp>
@@ -208,7 +209,7 @@ public:
         auto p=new LevelPicker(); if(!p->Popup::init(360.f,270.f)){delete p;return nullptr;} p->autorelease(); p->m_shares=manage; p->setTitle(manage?"My Shares":"Choose a Level");
         std::vector<std::string> names;
         if(manage){ for(auto const& r:shares().asArray().unwrapOr(std::vector<matjson::Value>{})) names.push_back(r["name"].asString().unwrapOr("Unnamed")); }
-        else { auto levels=GameLevelManager::sharedState()->getLocalLevels(); if(levels) for(auto* level:CCArrayExt<GJGameLevel*>(levels)){p->m_levels.emplace_back(level);names.emplace_back(level->m_levelName);} }
+        else { auto levels=LocalLevelManager::sharedState()->m_localLevels; if(levels) for(auto* level:CCArrayExt<GJGameLevel*>(levels)){p->m_levels.emplace_back(level);names.emplace_back(level->m_levelName);} }
         auto scroll=ScrollLayer::create({320.f,200.f}); p->m_mainLayer->addChildAtPosition(scroll,Anchor::Center,{-160,-110});
         float height=std::max(200.f,static_cast<float>(names.size())*38.f); scroll->m_contentLayer->setContentSize({320.f,height});
         auto menu=CCMenu::create(); menu->setPosition({0,0}); scroll->m_contentLayer->addChild(menu);
